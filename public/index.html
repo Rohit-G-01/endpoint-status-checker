@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+	<meta charset="UTF-8" />
+	<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+	<title>Endpoint Monitor Dashboard</title>
+	<style>
+		body { font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif; margin: 20px; color: #222; }
+		h1 { margin-bottom: 8px; }
+		.controls { display: flex; gap: 8px; align-items: center; margin-bottom: 16px; }
+		.status { padding: 2px 8px; border-radius: 12px; font-size: 12px; color: #fff; }
+		.success { background: #16a34a; }
+		.error { background: #dc2626; }
+		.unknown { background: #6b7280; }
+		table { width: 100%; border-collapse: collapse; }
+		th, td { text-align: left; padding: 10px; border-bottom: 1px solid #eee; }
+		th { background: #f8fafc; }
+		.small { color: #666; font-size: 12px; }
+		button { padding: 8px 12px; border: 1px solid #ddd; background: #f9fafb; cursor: pointer; border-radius: 6px; }
+		button:hover { background: #eef2f7; }
+	</style>
+</head>
+<body>
+	<h1>Endpoint Monitor</h1>
+	<div class="controls">
+		<button id="checkNow">Check Now</button>
+		<span id="updatedAt" class="small"></span>
+	</div>
+
+	<table>
+		<thead>
+			<tr>
+				<th>#</th>
+				<th>Name</th>
+				<th>URL</th>
+				<th>Status</th>
+				<th>Status Text</th>
+				<th>Response Time</th>
+				<th>Checked At</th>
+			</tr>
+		</thead>
+		<tbody id="tbody"></tbody>
+	</table>
+
+	<script>
+		const REFRESH_MS = 600000;
+		
+		async function fetchStatus() {
+			const res = await fetch('/api/status');
+			const data = await res.json();
+			document.getElementById('updatedAt').textContent = data.updatedAt ? `Last updated: ${new Date(data.updatedAt).toLocaleString()}` : '';
+			renderTable(data.results || []);
+		}
+
+		function renderTable(results) {
+			const tbody = document.getElementById('tbody');
+			tbody.innerHTML = '';
+			results.forEach((r, idx) => {
+				const tr = document.createElement('tr');
+				const statusClass = r.success ? 'success' : 'error';
+				const statusLabel = r.success ? 'UP' : 'DOWN';
+				tr.innerHTML = `
+					<td>${idx + 1}</td>
+					<td>${r.endpointName || '-'}</td>
+					<td><a href="${r.endpoint}" target="_blank" rel="noopener">${r.endpoint}</a></td>
+					<td><span class="status ${r.success ? 'success' : (r.statusCode === 'N/A' ? 'unknown' : 'error')}">${statusLabel}</span></td>
+					<td>${r.statusCode} ${r.statusText || ''}</td>
+					<td>${r.responseTime != null ? r.responseTime + ' ms' : '-'}</td>
+					<td>${r.timestamp ? new Date(r.timestamp).toLocaleString() : '-'}</td>
+				`;
+				tbody.appendChild(tr);
+			});
+		}
+
+		document.getElementById('checkNow').addEventListener('click', async () => {
+			try {
+				const btn = document.getElementById('checkNow');
+				btn.disabled = true; btn.textContent = 'Checking...';
+				await fetch('/api/check', { method: 'POST' });
+				await fetchStatus();
+			} finally {
+				document.getElementById('checkNow').disabled = false;
+				document.getElementById('checkNow').textContent = 'Check Now';
+			}
+		});
+
+		setInterval(fetchStatus, REFRESH_MS);
+		fetchStatus();
+	</script>
+</body>
+</html> 
